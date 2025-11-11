@@ -6,3 +6,4 @@ pixiecore/pixiecore.test
 vendor/
 build/
 .claude/worktrees/
+third_party/Build/
