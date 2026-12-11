@@ -81,7 +81,12 @@ test:
 lint:
 	$(GOCMD) vet ./...
 
-IPXE_BUILD_ARGS = EMBED=$(HERE)/pixiecore/boot.ipxe BUILD_TIMESTAMP=$(BUILD_TIMESTAMP)
+# iPXE puts its git commit in its version string. Give the commit
+# explicitly, because git in the build container cannot always find the
+# submodule's git directory (for example, in a git worktree).
+IPXE_GITVERSION ?= $(shell git -C third_party/ipxe rev-parse HEAD 2>/dev/null)
+
+IPXE_BUILD_ARGS = EMBED=$(HERE)/pixiecore/boot.ipxe BUILD_TIMESTAMP=$(BUILD_TIMESTAMP) GITVERSION=$(IPXE_GITVERSION)
 
 .PHONY: update-ipxe
 update-ipxe:
@@ -198,7 +203,7 @@ docker-image:
 .PHONY: docker-update-ipxe
 docker-update-ipxe: docker-image
 	@echo "Using BUILD_TIMESTAMP=$(BUILD_TIMESTAMP)"
-	$(DOCKER_RUN) make clean-ipxe update-ipxe BUILD_TIMESTAMP=$(BUILD_TIMESTAMP)
+	$(DOCKER_RUN) make clean-ipxe update-ipxe BUILD_TIMESTAMP=$(BUILD_TIMESTAMP) IPXE_GITVERSION=$(IPXE_GITVERSION)
 
 .PHONY: docker-update-rpi4
 docker-update-rpi4: docker-image
@@ -211,7 +216,7 @@ docker-update-rpi4: docker-image
 docker-update-binaries: docker-image
 	@echo "Using BUILD_TIMESTAMP=$(BUILD_TIMESTAMP) SOURCE_DATE_EPOCH=$(SOURCE_DATE_EPOCH)"
 	$(DOCKER_RUN) make clean-ipxe update-ipxe clean-edk2 update-rpi4 \
-		BUILD_TIMESTAMP=$(BUILD_TIMESTAMP) SOURCE_DATE_EPOCH=$(SOURCE_DATE_EPOCH)
+		BUILD_TIMESTAMP=$(BUILD_TIMESTAMP) SOURCE_DATE_EPOCH=$(SOURCE_DATE_EPOCH) IPXE_GITVERSION=$(IPXE_GITVERSION)
 
 .PHONY: docker-clean
 docker-clean: docker-image
