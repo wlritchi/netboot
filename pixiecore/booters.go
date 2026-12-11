@@ -34,8 +34,20 @@ import (
 //
 // IDs in spec should be either local file paths, or HTTP/HTTPS URLs.
 func StaticBooter(spec *Spec) (Booter, error) {
+	return StaticBooterByArch(spec, nil)
+}
+
+// StaticBooterByArch is like StaticBooter, but machines whose
+// architecture is a key in kernels boot that kernel instead of
+// spec.Kernel.
+//
+// Pixiecore's iPXE reports ArchX64 only on x86_64 UEFI. Legacy BIOS
+// and 32-bit UEFI both report ArchIA32.
+func StaticBooterByArch(spec *Spec, kernels map[Architecture]ID) (Booter, error) {
 	ret := &staticBooter{
-		kernel: string(spec.Kernel),
+		kernel:      string(spec.Kernel),
+		archKernels: map[Architecture]string{},
+		archSpecs:   map[Architecture]*Spec{},
 		spec: &Spec{
 			Kernel:  "kernel",
 			Message: spec.Message,
@@ -56,18 +68,30 @@ func StaticBooter(spec *Spec) (Booter, error) {
 	}
 	ret.spec.Cmdline = cmdline
 
+	for arch, kernel := range kernels {
+		ret.archKernels[arch] = string(kernel)
+		archSpec := *ret.spec
+		archSpec.Kernel = ID(fmt.Sprintf("kernel-%d", arch))
+		ret.archSpecs[arch] = &archSpec
+	}
+
 	return ret, nil
 }
 
 type staticBooter struct {
-	kernel   string
-	initrd   []string
-	otherIDs []string
+	kernel      string
+	archKernels map[Architecture]string
+	initrd      []string
+	otherIDs    []string
 
-	spec *Spec
+	spec      *Spec
+	archSpecs map[Architecture]*Spec
 }
 
 func (s *staticBooter) BootSpec(m Machine) (*Spec, error) {
+	if spec, ok := s.archSpecs[m.Arch]; ok {
+		return spec, nil
+	}
 	return s.spec, nil
 }
 
@@ -100,6 +124,14 @@ func (s *staticBooter) ReadBootFile(id ID) (io.ReadCloser, int64, error) {
 	switch {
 	case path == "kernel":
 		return s.serveFile(s.kernel)
+
+	case strings.HasPrefix(path, "kernel-"):
+		i, err := strconv.Atoi(path[7:])
+		kernel, ok := s.archKernels[Architecture(i)]
+		if err != nil || !ok {
+			return nil, -1, fmt.Errorf("no file with ID %q", id)
+		}
+		return s.serveFile(kernel)
 
 	case strings.HasPrefix(path, "initrd-"):
 		i, err := strconv.Atoi(path[7:])

@@ -132,6 +132,65 @@ func TestStaticBooter(t *testing.T) {
 	}
 }
 
+func TestStaticBooterByArch(t *testing.T) {
+	dir, err := ioutil.TempDir("", "pixiecore-static-booter-test")
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer os.RemoveAll(dir)
+	mustWrite(dir, "bios", "bios file")
+	mustWrite(dir, "efi", "efi file")
+
+	s := &Spec{
+		Kernel:  ID(filepath.Join(dir, "bios")),
+		Message: "Hello from testing world!",
+	}
+	kernels := map[Architecture]ID{
+		ArchX64: ID(filepath.Join(dir, "efi")),
+	}
+
+	b, err := StaticBooterByArch(s, kernels)
+	if err != nil {
+		t.Fatalf("Constructing StaticBooterByArch: %s", err)
+	}
+
+	tests := []struct {
+		arch     Architecture
+		kernel   ID
+		contents string
+	}{
+		{ArchIA32, "kernel", "bios file"},
+		{ArchX64, "kernel-1", "efi file"},
+	}
+	for _, test := range tests {
+		m := Machine{
+			MAC:  mustMAC("01:02:03:04:05:06"),
+			Arch: test.arch,
+		}
+		spec, err := b.BootSpec(m)
+		if err != nil {
+			t.Fatalf("Getting bootspec for %s: %s", test.arch, err)
+		}
+		expected := &Spec{
+			Kernel:  test.kernel,
+			Message: "Hello from testing world!",
+		}
+		if !reflect.DeepEqual(spec, expected) {
+			t.Fatalf("Expected equal specs for %s, but they differed:\nwant: %#v\ngot:  %#v", test.arch, expected, spec)
+		}
+		v := mustRead(b.ReadBootFile(spec.Kernel))
+		if v != test.contents {
+			t.Fatalf("Wrong kernel contents for %s: wanted %q, got %q", test.arch, test.contents, v)
+		}
+	}
+
+	for _, id := range []ID{"kernel-0", "kernel-x"} {
+		if _, _, err := b.ReadBootFile(id); err == nil {
+			t.Fatalf("ReadBootFile(%q) succeeded, wanted an error", id)
+		}
+	}
+}
+
 func TestAPIBooter(t *testing.T) {
 	// Set up an HTTP server to act as a (terrible) API server
 	l, err := net.Listen("tcp", "127.0.0.1:0")
