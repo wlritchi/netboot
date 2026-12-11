@@ -1,4 +1,4 @@
-module go.universe.tf/netboot
+module github.com/wlritchi/netboot
 
 require (
 	github.com/google/go-cmp v0.7.0

@@ -22,7 +22,7 @@ import (
 	"reflect"
 	"testing"
 
-	"go.universe.tf/netboot/pcap"
+	"github.com/wlritchi/netboot/pcap"
 )
 
 func udpFromPcap(fname string) ([][]byte, error) {

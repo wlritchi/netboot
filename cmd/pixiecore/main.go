@@ -15,9 +15,9 @@
 package main
 
 import (
-	"go.universe.tf/netboot/ipxe"
-	"go.universe.tf/netboot/pixiecore"
-	"go.universe.tf/netboot/pixiecore/cli"
+	"github.com/wlritchi/netboot/ipxe"
+	"github.com/wlritchi/netboot/pixiecore"
+	"github.com/wlritchi/netboot/pixiecore/cli"
 )
 
 func main() {

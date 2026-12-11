@@ -18,7 +18,7 @@ import (
 	"fmt"
 
 	"github.com/spf13/cobra"
-	"go.universe.tf/netboot/pixiecore"
+	"github.com/wlritchi/netboot/pixiecore"
 )
 
 var bootCmd = &cobra.Command{

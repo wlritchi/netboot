@@ -14,7 +14,7 @@
 
 package main
 
-import "go.universe.tf/netboot/pixiecore/cli"
+import "github.com/wlritchi/netboot/pixiecore/cli"
 
 func main() {
 	cli.CLI()

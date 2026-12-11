@@ -13,7 +13,7 @@
 // limitations under the License.
 
 // Package tftp implements a read-only TFTP server.
-package tftp // import "go.universe.tf/netboot/tftp"
+package tftp // import "github.com/wlritchi/netboot/tftp"
 
 import (
 	"bytes"

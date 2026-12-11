@@ -22,7 +22,7 @@ import (
 	"strings"
 	"time"
 
-	"go.universe.tf/netboot/pixiecore"
+	"github.com/wlritchi/netboot/pixiecore"
 )
 
 func v1compatCLI() bool {

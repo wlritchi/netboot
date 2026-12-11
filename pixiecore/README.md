@@ -4,7 +4,7 @@ Pixiecore is an tool to manage network booting of machines. It can be used
 for simple single shot network boots, or as a building block of machine
 management infrastructure.
 
-[![license](https://img.shields.io/github/license/wlritchi/netboot.svg)](../LICENSE) ![api](https://img.shields.io/badge/api-unstable-red.svg) ![cli](https://img.shields.io/badge/cli-stable-green.svg) [![cli](https://img.shields.io/badge/godoc-reference-blue.svg)](https://godoc.org/go.universe.tf/netboot/pixiecore)
+[![license](https://img.shields.io/github/license/wlritchi/netboot.svg)](../LICENSE) ![api](https://img.shields.io/badge/api-unstable-red.svg) ![cli](https://img.shields.io/badge/cli-stable-green.svg) [![cli](https://img.shields.io/badge/godoc-reference-blue.svg)](https://pkg.go.dev/github.com/wlritchi/netboot/pixiecore)
 
 ## TL;DR
 
@@ -33,12 +33,12 @@ Pixiecore is available in a variety of forms. All of them
 automatically track this repository, so you always get the latest
 build.
 
-### Go get
+### Go install
 
-Build the latest Pixiecore via `go get`:
+Build the latest Pixiecore via `go install`:
 
 ```shell
-go install go.universe.tf/netboot/cmd/pixiecore@latest
+go install github.com/wlritchi/netboot/cmd/pixiecore@latest
 ```
 
 ### Debian/Ubuntu

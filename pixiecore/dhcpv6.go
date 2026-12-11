@@ -2,7 +2,7 @@ package pixiecore
 
 import (
 	"fmt"
-	"go.universe.tf/netboot/dhcp6"
+	"github.com/wlritchi/netboot/dhcp6"
 )
 
 func (s *ServerV6) serveDHCP(conn *dhcp6.Conn) error {
