@@ -191,6 +191,41 @@ func TestStaticBooterByArch(t *testing.T) {
 	}
 }
 
+func TestAPIBooterFixedKey(t *testing.T) {
+	var key [32]byte
+	key[0] = 1
+
+	// Two booters with the same key must accept each other's IDs,
+	// for example after a restart.
+	b1, err := APIBooter("http://127.0.0.1/", time.Second, &key)
+	if err != nil {
+		t.Fatalf("Constructing APIBooter: %s", err)
+	}
+	b2, err := APIBooter("http://127.0.0.1/", time.Second, &key)
+	if err != nil {
+		t.Fatalf("Constructing APIBooter: %s", err)
+	}
+	id, err := signURL("http://test.example/kernel", &b1.(*apibooter).key)
+	if err != nil {
+		t.Fatalf("signURL: %s", err)
+	}
+	u, err := getURL(id, &b2.(*apibooter).key)
+	if err != nil {
+		t.Fatalf("getURL with the same fixed key: %s", err)
+	}
+	if u != "http://test.example/kernel" {
+		t.Fatalf("getURL = %q, want %q", u, "http://test.example/kernel")
+	}
+
+	b3, err := APIBooter("http://127.0.0.1/", time.Second, nil)
+	if err != nil {
+		t.Fatalf("Constructing APIBooter: %s", err)
+	}
+	if _, err := getURL(id, &b3.(*apibooter).key); err == nil {
+		t.Fatalf("getURL with a random key accepted an ID signed with the fixed key")
+	}
+}
+
 func TestAPIBooter(t *testing.T) {
 	// Set up an HTTP server to act as a (terrible) API server
 	l, err := net.Listen("tcp", "127.0.0.1:0")
@@ -213,7 +248,7 @@ func TestAPIBooter(t *testing.T) {
 	go http.Serve(l, nil)
 
 	// Finally, build an APIBooter and test it.
-	b, err := APIBooter(fmt.Sprintf("http://%s/", l.Addr()), 100*time.Millisecond)
+	b, err := APIBooter(fmt.Sprintf("http://%s/", l.Addr()), 100*time.Millisecond, nil)
 	if err != nil {
 		t.Fatalf("Constructing APIBooter: %s", err)
 	}

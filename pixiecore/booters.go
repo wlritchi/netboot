@@ -157,8 +157,12 @@ func (s *staticBooter) WriteBootFile(ID, io.Reader) error {
 
 // APIBooter gets a BootSpec from a remote server over HTTP.
 //
-// The API is described in README.api.md
-func APIBooter(url string, timeout time.Duration) (Booter, error) {
+// The API is described in README.api.md.
+//
+// key signs the file URLs that Pixiecore gives to booting
+// machines. If key is nil, APIBooter generates a random key, and
+// those URLs become invalid when the process stops.
+func APIBooter(url string, timeout time.Duration, key *[32]byte) (Booter, error) {
 	if !strings.HasSuffix(url, "/") {
 		url += "/"
 	}
@@ -166,7 +170,9 @@ func APIBooter(url string, timeout time.Duration) (Booter, error) {
 		client:    &http.Client{Timeout: timeout},
 		urlPrefix: url + "v1",
 	}
-	if _, err := io.ReadFull(rand.Reader, ret.key[:]); err != nil {
+	if key != nil {
+		ret.key = *key
+	} else if _, err := io.ReadFull(rand.Reader, ret.key[:]); err != nil {
 		return nil, fmt.Errorf("failed to get randomness for signing key: %s", err)
 	}
 
