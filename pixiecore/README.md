@@ -115,6 +115,21 @@ sudo pixiecore boot vmlinuz initrd.img \
 Use single quotes, so that your shell does not expand `${...}`
 itself. This also works for commandlines from an API server.
 
+## ARM64 and Raspberry Pi 4
+
+Pixiecore also boots ARM64 UEFI machines (PXE client architectures 11
+and 19) with its ARM64 iPXE binary. To use a different binary, give
+`--ipxe-arm64`.
+
+Pixiecore can also boot a Raspberry Pi 4 whose bootloader EEPROM has
+network boot in its `BOOT_ORDER`. Pixiecore identifies the Pi by its
+MAC address and sends it, over TFTP, the Raspberry Pi GPU firmware, a
+`config.txt` and `RPI_EFI.fd`, a UEFI firmware built from TianoCore
+EDK2. That UEFI firmware then boots iPXE over the network, the same as
+any other ARM64 UEFI machine. Your Booter receives the ARM64
+architecture for the Pi, so give it an arm64 kernel and initrd. The
+UEFI firmware gives the kernel both ACPI tables and a DeviceTree.
+
 ## Pixiecore in API mode
 
 Think of Pixiecore in API mode as a "PXE to HTTP" translator. Whenever
