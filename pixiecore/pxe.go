@@ -97,6 +97,15 @@ func (s *Server) validatePXE(pkt *dhcp4.Packet) (fwtype Firmware, err error) {
 		return 0, fmt.Errorf("malformed DHCP option 93 (required for PXE): %s", err)
 	}
 	switch fwt {
+	case 0:
+		// The DHCP offer tells BIOS clients to bypass boot server
+		// discovery, but some BIOS PXE ROMs come to this port anyway.
+		fwtype = FirmwareX86PC
+		// An iPXE ROM uses native drivers, so it cannot chainload
+		// the UNDI build. Use the same rule as validateDHCP.
+		if userClass, err := pkt.Options.String(77); err == nil && userClass == "iPXE" {
+			fwtype = FirmwareX86Ipxe
+		}
 	case 6:
 		fwtype = FirmwareEFI32
 	case 7:
