@@ -87,8 +87,9 @@ type Server struct {
 	// Dial specifies a function to use when setting up a "connected"
 	// UDP socket to a TFTP client. While this is mostly here for
 	// testing, it can also be used to implement advanced relay
-	// functionality (e.g. serving TFTP through SOCKS). If nil,
-	// net.Dial is used.
+	// functionality (e.g. serving TFTP through SOCKS). If nil, the
+	// socket uses the request's destination address as its source
+	// address, so that the client accepts the replies.
 	Dial func(network, addr string) (net.Conn, error)
 }
 
@@ -120,7 +121,9 @@ func (s *Server) Serve(l net.PacketConn) error {
 		return err
 	}
 	if err := p.SetControlMessage(ipv4.FlagDst, true); err != nil {
-		return err
+		// Without the destination address, transfers use the source
+		// address that the routing table selects.
+		s.infoLog("cannot get request destination addresses: %s", err)
 	}
 	buf := make([]byte, 512)
 	for {
@@ -138,6 +141,10 @@ func (s *Server) Serve(l net.PacketConn) error {
 		go s.transferAndLog(addr, req, cm)
 	}
 
+}
+
+func isUnicast(ip net.IP) bool {
+	return ip.IsGlobalUnicast() || ip.IsLinkLocalUnicast() || ip.IsLoopback()
 }
 
 func (s *Server) infoLog(msg string, args ...interface{}) {
@@ -163,7 +170,7 @@ func (s *Server) transferAndLog(addr net.Addr, req *rrq, cm *ipv4.ControlMessage
 func (s *Server) transfer(addr net.Addr, req *rrq, cm *ipv4.ControlMessage) error {
 	d := s.Dial
 	if d == nil {
-		if cm == nil || cm.Dst == nil {
+		if cm == nil || !isUnicast(cm.Dst) {
 			d = net.Dial
 		} else {
 			dialer := net.Dialer{
