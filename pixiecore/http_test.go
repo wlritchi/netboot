@@ -198,3 +198,21 @@ func TestFile(t *testing.T) {
 		t.Fatalf("Wrong file contents, want %q, got %q", expected, rr.Body.Bytes())
 	}
 }
+
+func TestFileMissingName(t *testing.T) {
+	log := func(subsystem, msg string) { t.Logf("[%s] %s", subsystem, msg) }
+	s := &Server{
+		Booter: readBootFile("stuff"),
+		Log:    log,
+		Debug:  log,
+	}
+	rr := httptest.NewRecorder()
+	s.handleFile(rr, httptest.NewRequest("GET", "/_/file", nil))
+
+	if rr.Code != http.StatusBadRequest {
+		t.Fatalf("Got HTTP %d from request, expected %d", rr.Code, http.StatusBadRequest)
+	}
+	if expected := "missing filename\n"; rr.Body.String() != expected {
+		t.Fatalf("Wrong response body, want %q, got %q", expected, rr.Body.String())
+	}
+}

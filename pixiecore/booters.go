@@ -318,6 +318,7 @@ func (b *apibooter) ReadBootFile(id ID) (io.ReadCloser, int64, error) {
 			return nil, -1, err
 		}
 		if resp.StatusCode != 200 {
+			resp.Body.Close()
 			return nil, -1, fmt.Errorf("GET %q failed: %s", urlStr, resp.Status)
 		}
 
@@ -339,10 +340,10 @@ func (b *apibooter) WriteBootFile(id ID, body io.Reader) error {
 	if err != nil {
 		return err
 	}
+	defer resp.Body.Close()
 	if resp.StatusCode != 200 {
 		return fmt.Errorf("POST %q failed: %s", u, resp.Status)
 	}
-	defer resp.Body.Close()
 	return nil
 }
 
