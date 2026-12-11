@@ -122,15 +122,11 @@ func (s *Server) validateDHCP(pkt *dhcp4.Packet) (mach Machine, fwtype Firmware,
 		return mach, 0, fmt.Errorf("unsupported client firmware type '%d'", fwt)
 	}
 
-	// Detect Raspberry Pi clients via vendor class identifier (option 60).
-	// The Pi bootrom reports as firmware type 0 (BIOS/UNDI) but is actually
-	// an ARM64 device that needs special TFTP-based boot handling.
-	if vendorClass, err := pkt.Options.String(60); err == nil {
-		// Raspberry Pi 4 bootrom sends this specific vendor class
-		if fwt == 0 && vendorClass == "PXEClient:Arch:00000:UNDI:002001" {
-			mach.Arch = ArchARM64
-			fwtype = FirmwareRaspberryPi
-		}
+	// The Raspberry Pi bootrom identifies as x86 BIOS PXE (firmware
+	// type 0). It needs the Pi boot files over TFTP instead of iPXE.
+	if fwt == 0 && isRaspberryPi(pkt.HardwareAddr) {
+		mach.Arch = ArchARM64
+		fwtype = FirmwareRaspberryPi
 	}
 
 	// Now, identify special sub-breeds of client firmware based on

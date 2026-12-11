@@ -153,7 +153,7 @@ const (
 	FirmwareX86Ipxe                       // "Classic" x86 BIOS running iPXE (no UNDI support)
 	FirmwarePixiecoreIpxe                 // Pixiecore's iPXE, which has replaced the underlying firmware
 	FirmwareARM64EFI                      // 64-bit ARM processor running EFI
-	FirmwareRaspberryPi                   // Raspberry Pi bootrom (reports as firmware type 0 but needs special handling)
+	FirmwareRaspberryPi                   // Raspberry Pi bootrom (reports as firmware type 0, the same as x86 BIOS)
 )
 
 func (f Firmware) String() string {
@@ -171,7 +171,7 @@ func (f Firmware) String() string {
 	case FirmwareARM64EFI:
 		return "ARM64 UEFI"
 	case FirmwareRaspberryPi:
-		return "Raspberry Pi 4"
+		return "Raspberry Pi"
 	default:
 		return "Unknown firmware"
 	}
