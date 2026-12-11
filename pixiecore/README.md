@@ -101,6 +101,20 @@ fetched, serves `my-cloud-config.yml`. Similarly to the kernel and
 initrd arguments, you can also pass a URL to the `ID` template
 function.
 
+To put facts about the booting machine in the commandline, use
+[iPXE settings](https://ipxe.org/cfg). Pixiecore boots the kernel
+from an iPXE script, and iPXE expands `${...}` settings in the
+commandline before it boots the kernel. For example, this gives the
+kernel the MAC address and IP address of the boot interface:
+
+```shell
+sudo pixiecore boot vmlinuz initrd.img \
+  --cmdline='BOOTIF=01-${mac:hexhyp} myip=${ip}'
+```
+
+Use single quotes, so that your shell does not expand `${...}`
+itself. This also works for commandlines from an API server.
+
 ## Pixiecore in API mode
 
 Think of Pixiecore in API mode as a "PXE to HTTP" translator. Whenever
