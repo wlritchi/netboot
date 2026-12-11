@@ -60,7 +60,7 @@ chain ${filename}
 echo Failed to get a ProxyDHCP response after ${attempts} attempts
 echo
 echo If you are sure that Pixiecore is still trying to boot this machine,
-echo please file a bug at https://github.com/google/netboot .
+echo please file a bug at https://github.com/wlritchi/netboot .
 echo
 echo Rebooting in 5 seconds...
 sleep 5
