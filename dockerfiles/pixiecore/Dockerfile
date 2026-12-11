@@ -1,45 +1,15 @@
-FROM alpine:3.11
+# Build from the repository root:
+#   docker build -f dockerfiles/pixiecore/Dockerfile -t pixiecore .
 
-LABEL MAINTAINER David Anderson <dave@natulte.net>
+FROM golang:1.26-alpine@sha256:d8fb4fff81351d1107e8cf6e1e542e556dcb78bb55e70631c65813e4a4e685dd AS build
 
-ARG PIXIECORE_SANDBOX=/tmp/sandbox
-ARG PIXIECORE_CONTEXT="$PIXIECORE_SANDBOX"/context
+WORKDIR /src
+COPY go.mod go.sum ./
+RUN go mod download
+COPY . .
+RUN CGO_ENABLED=0 go build -trimpath -ldflags=-s -o /pixiecore ./cmd/pixiecore
 
-COPY . "$PIXIECORE_CONTEXT"
+FROM gcr.io/distroless/static-debian13@sha256:4c2cd1dee442c9a99924a378c7c126fac8fef14771579ef567c3f2bdd7a5122a
 
-RUN set -x;                                                                     \
-    set -e;                                                                     \
-                                                                                \
-    apk upgrade --update-cache;                                                 \
-    apk add ca-certificates;                                                    \
-    apk add --virtual .build-deps                                               \
-        git                                                                     \
-        go                                                                      \
-        musl-dev;                                                               \
-                                                                                \
-    # Pixiecore assets                                                          \
-    NAMESPACE=go.universe.tf;                                                   \
-    REPO=netboot;                                                               \
-    PKG=cmd/pixiecore;                                                          \
-                                                                                \
-                                                                                \
-    NAMESPACE_PATH="$GOPATH/src/$NAMESPACE";                                    \
-    REPO_PATH="$NAMESPACE_PATH/$REPO";                                          \
-    PKG_PATH="$REPO_PATH/$PKG";                                                 \
-                                                                                \
-    if [ -d "$PIXIECORE_CONTEXT"/"$PKG" ]; then                                 \
-        echo "Building from local dev copy";                                    \
-        mkdir -p "$NAMESPACE_PATH";                                             \
-        mv -v "$PIXIECORE_CONTEXT" "$REPO_PATH";                                \
-    else                                                                        \
-        echo "Building from upstream git repo";                                 \
-    fi;                                                                         \
-                                                                                \
-    go get -v -d "$NAMESPACE/$REPO/$PKG";                                       \
-    cd "$REPO_PATH";                                                            \
-    GOBIN=/usr/local/bin go install -ldflags -s ./"$PKG";                       \
-                                                                                \
-    apk del --purge .build-deps;                                                \
-    rm -rf "$PIXIECORE_SANDBOX" /var/cache/apk/*;
-
-ENTRYPOINT ["/usr/local/bin/pixiecore"]
+COPY --from=build /pixiecore /pixiecore
+ENTRYPOINT ["/pixiecore"]

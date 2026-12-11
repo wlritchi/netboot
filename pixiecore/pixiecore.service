@@ -7,7 +7,7 @@
 
 [Unit]
 Description=PXE booting server
-Documentation=https://github.com/google/netboot/tree/master/pixiecore
+Documentation=https://github.com/wlritchi/netboot/tree/main/pixiecore
 
 [Service]
 WorkingDirectory=/tmp

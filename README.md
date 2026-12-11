@@ -8,7 +8,7 @@ of these libraries.
 
 ## Programs
 
-- [Pixiecore](https://github.com/danderson/netboot/tree/master/pixiecore): Command line all-in-one tool for easy netbooting
+- [Pixiecore](pixiecore): Command line all-in-one tool for easy netbooting
 
 ## Libraries
 

@@ -4,7 +4,7 @@ Pixiecore is an tool to manage network booting of machines. It can be used
 for simple single shot network boots, or as a building block of machine
 management infrastructure.
 
-[![license](https://img.shields.io/github/license/google/netboot.svg)](https://github.com/google/netboot/blob/master/LICENSE) ![api](https://img.shields.io/badge/api-unstable-red.svg) ![cli](https://img.shields.io/badge/cli-stable-green.svg) [![cli](https://img.shields.io/badge/godoc-reference-blue.svg)](https://godoc.org/go.universe.tf/netboot/pixiecore)
+[![license](https://img.shields.io/github/license/wlritchi/netboot.svg)](../LICENSE) ![api](https://img.shields.io/badge/api-unstable-red.svg) ![cli](https://img.shields.io/badge/cli-stable-green.svg) [![cli](https://img.shields.io/badge/godoc-reference-blue.svg)](https://godoc.org/go.universe.tf/netboot/pixiecore)
 
 ## TL;DR
 
@@ -38,7 +38,7 @@ build.
 Build the latest Pixiecore via `go get`:
 
 ```shell
-go get go.universe.tf/netboot/cmd/pixiecore
+go install go.universe.tf/netboot/cmd/pixiecore@latest
 ```
 
 ### Debian/Ubuntu
@@ -63,11 +63,11 @@ package. Please file a bug if you hit problems with this setup.
 
 ### Container images
 
-Docker and ACI autobuilds are available. They track the latest code
-from this repository.
+To build a Docker image, run this from the root of the repository:
 
- - Docker image on Docker Hub: [pixiecore/pixiecore](https://hub.docker.com/r/pixiecore/pixiecore/)
- - Rkt ACI image on Quay.io: [quay.io/pixiecore/pixiecore](https://quay.io/repository/pixiecore/pixiecore)
+```shell
+docker build -f dockerfiles/pixiecore/Dockerfile -t pixiecore .
+```
 
 ## Using Pixiecore in static mode ("I just want to boot a machine")
 
@@ -150,25 +150,16 @@ Pixiecore's static mode as an API server.
 
 ## Running in containers
 
-Pixiecore is available both as an ACI image for `rkt`, and as a Docker
-image for Docker Engine. Both images are automatically built whenever
-the github repository changes.
-
 Because Pixiecore needs to listen for DHCP traffic, it has to run with
-access to the host's networking stack. Both Rkt and Docker do this
-with the `--net=host` commandline flag.
+access to the host's networking stack. Use the `--net=host` commandline
+flag to do this. The example uses the image from
+[Container images](#container-images).
 
 ```shell
-sudo rkt run --net=host \
-  --volume images,kind=host,source=/var/images \
-  --mount volume=images,target=/image \
-  quay.io/pixiecore/pixiecore -- \
-    boot /image/coreos_production_pxe.vmlinuz /image/coreos_production_pxe_image.cpio.gz
-
 sudo docker run \
   --net=host \
   -v .:/image \
-  pixiecore/pixiecore \
+  pixiecore \
     boot /image/coreos_production_pxe.vmlinuz /image/coreos_production_pxe_image.cpio.gz
 ```
 
