@@ -191,6 +191,10 @@ type Server struct {
 	// assets. Used for development of Pixiecore.
 	UIAssetsDir string
 
+	// listenIP is the IPv4 address that the PXE socket binds, or nil
+	// if Address does not select one address.
+	listenIP net.IP
+
 	errs chan error
 
 	eventsMu sync.Mutex
@@ -241,6 +245,8 @@ func (s *Server) Serve() error {
 		return err
 	}
 
+	s.listenIP = boundIPv4(pxe.LocalAddr())
+
 	s.events = make(map[string][]machineEvent)
 	// 5 buffer slots, one for each goroutine, plus one for
 	// Shutdown(). We only ever pull the first error out, but shutdown
@@ -263,6 +269,20 @@ func (s *Server) Serve() error {
 	pxe.Close()
 	http.Close()
 	return err
+}
+
+// boundIPv4 returns the IPv4 address that addr binds, or nil if addr
+// binds all addresses.
+func boundIPv4(addr net.Addr) net.IP {
+	udpAddr, ok := addr.(*net.UDPAddr)
+	if !ok {
+		return nil
+	}
+	ip := udpAddr.IP.To4()
+	if ip == nil || ip.IsUnspecified() {
+		return nil
+	}
+	return ip
 }
 
 // Shutdown causes Serve() to exit, cleaning up behind itself.

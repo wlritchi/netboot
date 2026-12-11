@@ -63,7 +63,7 @@ func (s *Server) servePXE(conn net.PacketConn) error {
 			continue
 		}
 
-		serverIP, err := interfaceIP(intf)
+		serverIP, err := s.serverIP(intf)
 		if err != nil {
 			s.log("PXE", "Want to boot %s (%s) on %s, but couldn't get a source address: %s", pkt.HardwareAddr, addr, intf.Name, err)
 			continue

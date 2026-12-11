@@ -63,7 +63,7 @@ func (s *Server) serveDHCP(conn *dhcp4.Conn) error {
 		}
 
 		// Machine should be booted.
-		serverIP, err := interfaceIP(intf)
+		serverIP, err := s.serverIP(intf)
 		if err != nil {
 			s.log("DHCP", "Want to boot %s on %s, but couldn't get a source address: %s", pkt.HardwareAddr, intf.Name, err)
 			continue
@@ -244,12 +244,25 @@ func (s *Server) offerDHCP(pkt *dhcp4.Packet, mach Machine, serverIP net.IP, fwt
 	return resp, nil
 }
 
+// serverIP returns the address to advertise to clients that send
+// requests on intf. The TFTP and HTTP sockets bind only the listen
+// address, so if there is one, clients must use it.
+func (s *Server) serverIP(intf *net.Interface) (net.IP, error) {
+	if s.listenIP != nil {
+		return s.listenIP, nil
+	}
+	return interfaceIP(intf)
+}
+
 func interfaceIP(intf *net.Interface) (net.IP, error) {
 	addrs, err := intf.Addrs()
 	if err != nil {
 		return nil, err
 	}
+	return firstUsableIP(addrs)
+}
 
+func firstUsableIP(addrs []net.Addr) (net.IP, error) {
 	// Try to find an IPv4 address to use, in the following order:
 	// global unicast (includes rfc1918), link-local unicast,
 	// loopback.
