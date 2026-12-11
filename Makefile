@@ -179,12 +179,16 @@ update-rpi4:
 #
 # These targets run the builds in the toolchain image from
 # dockerfiles/build, which pins the compiler and the Debian packages. The
-# container runs as the calling user, so the output files belong to that
-# user. Each build cleans first, because old build artifacts can contain
-# paths from the host.
+# output files belong to the calling user. Rootless Docker maps the root
+# user of the container to the calling user, so the container runs as
+# root there. Other Docker installations run the container as the calling
+# user. The builds have no network access, because they must use only
+# the sources in this repository. Each build cleans first, because old
+# build artifacts can contain paths from the host.
 
 BUILD_IMAGE := netboot-build
-DOCKER_RUN = docker run --rm --user $$(id -u):$$(id -g) -e HOME=/tmp \
+DOCKER_USER = $(if $(findstring rootless,$(shell docker info -f '{{.SecurityOptions}}' 2>/dev/null)),,--user $(shell id -u):$(shell id -g))
+DOCKER_RUN = docker run --rm --network none $(DOCKER_USER) -e HOME=/tmp \
 	-v $(HERE):/netboot -w /netboot $(BUILD_IMAGE)
 
 .PHONY: docker-image
@@ -200,6 +204,14 @@ docker-update-ipxe: docker-image
 docker-update-rpi4: docker-image
 	@echo "Using SOURCE_DATE_EPOCH=$(SOURCE_DATE_EPOCH)"
 	$(DOCKER_RUN) make clean-edk2 update-rpi4 SOURCE_DATE_EPOCH=$(SOURCE_DATE_EPOCH)
+
+# Builds all binaries in one container, so that no code from the
+# workspace runs on the host after the third-party build code has run.
+.PHONY: docker-update-binaries
+docker-update-binaries: docker-image
+	@echo "Using BUILD_TIMESTAMP=$(BUILD_TIMESTAMP) SOURCE_DATE_EPOCH=$(SOURCE_DATE_EPOCH)"
+	$(DOCKER_RUN) make clean-ipxe update-ipxe clean-edk2 update-rpi4 \
+		BUILD_TIMESTAMP=$(BUILD_TIMESTAMP) SOURCE_DATE_EPOCH=$(SOURCE_DATE_EPOCH)
 
 .PHONY: docker-clean
 docker-clean: docker-image
