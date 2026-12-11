@@ -17,9 +17,23 @@ updates:
         patterns: ["*"]
 
   - package-ecosystem: docker
-    directory: /dockerfiles/pixiecore
+    directories:
+      - /dockerfiles/pixiecore
+      - /dockerfiles/build
     schedule:
       interval: weekly
     groups:
       docker-images:
+        patterns: ["*"]
+
+  # A submodule or dockerfiles/build bump changes the built binaries. After
+  # the merge, the Build Binaries workflow rebuilds, attests and commits them.
+  # A bump of the gcc image digest also needs a new DEBIAN_SNAPSHOT in
+  # dockerfiles/build/Dockerfile, which Dependabot does not change.
+  - package-ecosystem: gitsubmodule
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      submodules:
         patterns: ["*"]

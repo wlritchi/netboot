@@ -4,7 +4,6 @@ dhcp4/dhcp4.test
 pcap/pcap.test
 pixiecore/pixiecore.test
 vendor/
-build/
+/build/
 .claude/worktrees/
 third_party/Build/
-third_party/rpi-firmware/

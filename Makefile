@@ -5,9 +5,6 @@ HERE := $(patsubst %/,%,$(dir $(THIS)))
 
 GOCMD:=go
 
-# Docker image for cross-compilation builds
-DOCKER_IMAGE ?= gcc:15
-
 # Reproducible build timestamps
 #
 # These are calculated from git commit timestamps to ensure reproducible builds.
@@ -105,56 +102,58 @@ update-ipxe:
 	cp third_party/ipxe/src/bin-i386-efi/ipxe.efi ipxe/bin/ipxe-i386.efi
 	cp third_party/ipxe/src/bin-arm64-efi/snp.efi ipxe/bin/snp-arm64.efi
 
-# Raspberry Pi 4 firmware update target
+
+# Raspberry Pi 4 vendor firmware
 #
-# Downloads the latest stable Raspberry Pi firmware binaries (GPU firmware,
-# device tree blobs, etc.) and copies them to rpi4/bin/ for commit.
+# These files come unchanged from the raspberrypi/firmware repository. We
+# download each file at a pinned commit instead of using a git submodule,
+# because that repository is larger than 1 GB. rpi4/firmware.sha256 holds
+# the expected checksums, and the download fails if a file does not match.
 #
-# We download a GitHub archive instead of using a git submodule because the
-# raspberrypi/firmware repository is huge (>1GB) and we only need a handful
-# of small files from it. This keeps clone times reasonable.
-#
-# Run this target when you want to update to the latest firmware and commit
-# the changes. A GitHub Actions workflow can run this periodically to check
-# for updates.
-.PHONY: update-rpi4-firmware
-update-rpi4-firmware:
-	@echo "Downloading latest Raspberry Pi firmware from stable branch..."
-	@rm -rf third_party/rpi-firmware third_party/rpi-firmware-tmp third_party/rpi-firmware.tar.gz
-	@mkdir -p third_party/rpi-firmware-tmp
-	wget -O third_party/rpi-firmware.tar.gz https://github.com/raspberrypi/firmware/archive/refs/heads/stable.tar.gz
-	tar -xzf third_party/rpi-firmware.tar.gz -C third_party/rpi-firmware-tmp --strip-components=2 firmware-stable/boot
-	mv third_party/rpi-firmware-tmp third_party/rpi-firmware
-	rm -f third_party/rpi-firmware.tar.gz
-	@echo "Copying firmware files to rpi4/bin/ for commit..."
+# To update, set RPI_FIRMWARE_COMMIT to a new commit on the stable branch and
+# run 'make update-rpi4-firmware-checksums', then review and commit the result.
+RPI_FIRMWARE_COMMIT := ba22330437d0aaae38ee01dc333e3210536a8333
+RPI_FIRMWARE_URL := https://raw.githubusercontent.com/raspberrypi/firmware/$(RPI_FIRMWARE_COMMIT)/boot
+RPI4_FIRMWARE_FILES := \
+	bootcode.bin \
+	start4.elf \
+	fixup4.dat \
+	bcm2711-rpi-4-b.dtb \
+	bcm2711-rpi-400.dtb \
+	bcm2711-rpi-cm4.dtb
+
+.PHONY: download-rpi4-firmware
+download-rpi4-firmware:
 	mkdir -p rpi4/bin
-	cp third_party/rpi-firmware/start4.elf rpi4/bin/
-	cp third_party/rpi-firmware/fixup4.dat rpi4/bin/
-	cp third_party/rpi-firmware/bootcode.bin rpi4/bin/
-	cp third_party/rpi-firmware/bcm2711-rpi-4-b.dtb rpi4/bin/
-	cp third_party/rpi-firmware/bcm2711-rpi-400.dtb rpi4/bin/
-	cp third_party/rpi-firmware/bcm2711-rpi-cm4.dtb rpi4/bin/
-	@echo "Firmware update complete. Review changes with 'git diff rpi4/bin/' and commit if desired."
+	for f in $(RPI4_FIRMWARE_FILES); do \
+		curl -fsSL --retry 3 -o rpi4/bin/$$f $(RPI_FIRMWARE_URL)/$$f || exit 1; \
+	done
+
+.PHONY: update-rpi4-firmware
+update-rpi4-firmware: download-rpi4-firmware
+	cd rpi4/bin && sha256sum -c ../firmware.sha256
+
+.PHONY: update-rpi4-firmware-checksums
+update-rpi4-firmware-checksums: download-rpi4-firmware
+	cd rpi4/bin && sha256sum $(RPI4_FIRMWARE_FILES) > ../firmware.sha256
 
 # Raspberry Pi 4 UEFI firmware build target
 #
 # Builds RPI_EFI.fd from TianoCore EDK2 sources. This is the UEFI firmware
 # that runs on the Pi after the GPU firmware loads it.
 #
-# This is independent of the Pi firmware files (start4.elf, etc.) - those are
-# updated separately via update-rpi4-firmware.
-#
-# Local patches from patches/ are applied before building to customize the
-# firmware for network boot scenarios (e.g., enabling DeviceTree by default).
+# Local patches from patches/ are applied to edk2-platforms before the build.
+# A patch that is already applied is skipped. A patch that does not apply
+# stops the build, so that an unpatched firmware is never produced.
 .PHONY: update-rpi4
 update-rpi4:
 	@echo "Applying local patches to EDK2..."
 	@for patch in $(HERE)/patches/*.patch; do \
-		if [ -f "$$patch" ]; then \
+		if git -C $(HERE)/third_party/edk2-platforms apply --reverse --check "$$patch" 2>/dev/null; then \
+			echo "Already applied: $$patch"; \
+		else \
 			echo "Applying $$patch..."; \
-			git -C $(HERE)/third_party/edk2-platforms apply "$$patch" --check 2>/dev/null && \
-			git -C $(HERE)/third_party/edk2-platforms apply "$$patch" || \
-			echo "Patch already applied or not applicable: $$patch"; \
+			git -C $(HERE)/third_party/edk2-platforms apply "$$patch" || exit 1; \
 		fi; \
 	done
 	@echo "Building EDK2 BaseTools..."
@@ -178,54 +177,30 @@ update-rpi4:
 
 # Docker-based build targets
 #
-# These targets run the builds inside a Docker container for reproducibility.
-# They handle:
-# - Installing cross-compilation toolchains
-# - Configuring git safe directories
-# - Cleaning stale build artifacts that may have host-specific paths
-# - Running the actual build
-# - Fixing file ownership after the build
-#
-# Use BUILD_TIMESTAMP and SOURCE_DATE_EPOCH for reproducible builds.
+# These targets run the builds in the toolchain image from
+# dockerfiles/build, which pins the compiler and the Debian packages. The
+# container runs as the calling user, so the output files belong to that
+# user. Each build cleans first, because old build artifacts can contain
+# paths from the host.
 
-DOCKER_RUN = docker run --rm -v $(HERE):/netboot -w /netboot $(DOCKER_IMAGE)
-DOCKER_GIT_SAFE_DIRS = \
-	git config --global --add safe.directory /netboot && \
-	git config --global --add safe.directory /netboot/third_party/ipxe && \
-	git config --global --add safe.directory /netboot/third_party/edk2 && \
-	git config --global --add safe.directory /netboot/third_party/edk2-platforms && \
-	git config --global --add safe.directory /netboot/third_party/edk2-non-osi
+BUILD_IMAGE := netboot-build
+DOCKER_RUN = docker run --rm --user $$(id -u):$$(id -g) -e HOME=/tmp \
+	-v $(HERE):/netboot -w /netboot $(BUILD_IMAGE)
+
+.PHONY: docker-image
+docker-image:
+	docker build -t $(BUILD_IMAGE) $(HERE)/dockerfiles/build
 
 .PHONY: docker-update-ipxe
-docker-update-ipxe:
+docker-update-ipxe: docker-image
 	@echo "Using BUILD_TIMESTAMP=$(BUILD_TIMESTAMP)"
-	$(DOCKER_RUN) bash -c '\
-		apt-get update && apt-get install -y crossbuild-essential-arm64 && \
-		$(DOCKER_GIT_SAFE_DIRS) && \
-		$(MAKE) clean-ipxe && \
-		$(MAKE) update-ipxe BUILD_TIMESTAMP=$(BUILD_TIMESTAMP)'
-	@echo "Fixing file ownership..."
-	@if [ -n "$$SUDO_UID" ]; then \
-		chown -R $$SUDO_UID:$$SUDO_GID $(HERE)/ipxe/bin $(HERE)/third_party/ipxe/src; \
-	elif [ $$(id -u) -eq 0 ]; then \
-		echo "Warning: Running as root without SUDO_UID set, skipping chown"; \
-	fi
+	$(DOCKER_RUN) make clean-ipxe update-ipxe BUILD_TIMESTAMP=$(BUILD_TIMESTAMP)
 
 .PHONY: docker-update-rpi4
-docker-update-rpi4:
+docker-update-rpi4: docker-image
 	@echo "Using SOURCE_DATE_EPOCH=$(SOURCE_DATE_EPOCH)"
-	$(DOCKER_RUN) bash -c '\
-		apt-get update && apt-get install -y python3 python-is-python3 uuid-dev crossbuild-essential-arm64 acpica-tools && \
-		$(DOCKER_GIT_SAFE_DIRS) && \
-		$(MAKE) clean-edk2 && \
-		$(MAKE) update-rpi4 SOURCE_DATE_EPOCH=$(SOURCE_DATE_EPOCH)'
-	@echo "Fixing file ownership..."
-	@if [ -n "$$SUDO_UID" ]; then \
-		chown -R $$SUDO_UID:$$SUDO_GID $(HERE)/rpi4/bin $(HERE)/third_party/Build $(HERE)/third_party/edk2/BaseTools; \
-	elif [ $$(id -u) -eq 0 ]; then \
-		echo "Warning: Running as root without SUDO_UID set, skipping chown"; \
-	fi
+	$(DOCKER_RUN) make clean-edk2 update-rpi4 SOURCE_DATE_EPOCH=$(SOURCE_DATE_EPOCH)
 
 .PHONY: docker-clean
-docker-clean:
-	$(DOCKER_RUN) $(MAKE) clean
+docker-clean: docker-image
+	$(DOCKER_RUN) make clean

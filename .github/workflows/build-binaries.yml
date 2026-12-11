@@ -4,13 +4,15 @@ on:
   push:
     branches: [main]
     paths:
-      - 'third_party/ipxe/**'
-      - 'third_party/edk2/**'
-      - 'third_party/edk2-platforms/**'
-      - 'third_party/edk2-non-osi/**'
+      - 'third_party/ipxe'
+      - 'third_party/edk2'
+      - 'third_party/edk2-platforms'
+      - 'third_party/edk2-non-osi'
       - 'pixiecore/boot.ipxe'
-      - 'Makefile'
       - 'patches/**'
+      - 'rpi4/firmware.sha256'
+      - 'dockerfiles/build/**'
+      - 'Makefile'
       - '.github/workflows/build-binaries.yml'
   workflow_dispatch:
 
@@ -25,21 +27,20 @@ jobs:
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           submodules: recursive
           fetch-depth: 0
           token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Build iPXE binaries
-        run: |
-          make docker-update-ipxe
-          sudo chown -R $(id -u):$(id -g) ${{ github.workspace }}/ipxe/bin ${{ github.workspace }}/third_party/ipxe/src
+        run: make docker-update-ipxe
 
       - name: Build RPi4 UEFI firmware
-        run: |
-          make docker-update-rpi4
-          sudo chown -R $(id -u):$(id -g) ${{ github.workspace }}/rpi4/bin ${{ github.workspace }}/third_party/Build ${{ github.workspace }}/third_party/edk2/BaseTools
+        run: make docker-update-rpi4
+
+      - name: Fetch and verify Raspberry Pi vendor firmware
+        run: make update-rpi4-firmware
 
       - name: Display checksums
         run: |
@@ -47,7 +48,7 @@ jobs:
           sha256sum rpi4/bin/*
 
       - name: Generate SLSA provenance attestation
-        uses: actions/attest-build-provenance@v4
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: |
             ipxe/bin/ipxe-i386.efi
@@ -56,6 +57,12 @@ jobs:
             ipxe/bin/undionly.kpxe
             ipxe/bin/snp-arm64.efi
             rpi4/bin/RPI_EFI.fd
+            rpi4/bin/bootcode.bin
+            rpi4/bin/start4.elf
+            rpi4/bin/fixup4.dat
+            rpi4/bin/bcm2711-rpi-4-b.dtb
+            rpi4/bin/bcm2711-rpi-400.dtb
+            rpi4/bin/bcm2711-rpi-cm4.dtb
 
       - name: Check for changes
         id: check_changes
@@ -78,10 +85,8 @@ jobs:
         run: |
           git commit -m "Update binaries
 
-          Built with $DOCKER_IMAGE (default: gcc:15).
-
-          Build timestamps are derived from submodule commit times for reproducibility.
-          Run 'make print-timestamps' to see the values used.
+          Built in the toolchain image from dockerfiles/build.
+          $(make -s print-timestamps)
 
           Source commit: ${{ github.sha }}
           Workflow run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
