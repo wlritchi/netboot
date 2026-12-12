@@ -54,8 +54,9 @@ jobs:
       - name: Build iPXE binaries and RPi4 UEFI firmware
         run: make -C "$RUNNER_TEMP/build" docker-update-binaries
 
-      # Copies only regular files, so that the upload cannot follow a
-      # symlink to a file on the host.
+      # Fails if the build output has a symlink or another file that is not
+      # a regular file, so that the upload cannot follow a symlink to a file
+      # on the host.
       - name: Collect binaries
         run: |
           src="$RUNNER_TEMP/build"
@@ -152,6 +153,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TIMESTAMPS: ${{ needs.build.outputs.timestamps }}
+          REF_NAME: ${{ github.ref_name }}
         run: |
           git -c core.hooksPath=/dev/null \
             -c user.name="github-actions[bot]" \
@@ -166,4 +168,4 @@ jobs:
 
           git -c core.hooksPath=/dev/null push \
             "https://x-access-token:${GITHUB_TOKEN}@github.com/${{ github.repository }}.git" \
-            "HEAD:${{ github.ref_name }}"
+            "HEAD:refs/heads/${REF_NAME}"

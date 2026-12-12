@@ -97,6 +97,10 @@ func mustFile(path string) []byte {
 }
 
 func staticFromFlags(cmd *cobra.Command, kernel string, initrds []string, extraCmdline string) *pixiecore.Server {
+	return staticByArchFromFlags(cmd, kernel, nil, initrds, extraCmdline)
+}
+
+func staticByArchFromFlags(cmd *cobra.Command, kernel string, archKernels map[pixiecore.Architecture]pixiecore.ID, initrds []string, extraCmdline string) *pixiecore.Server {
 	cmdline, err := cmd.Flags().GetString("cmdline")
 	if err != nil {
 		fatalf("Error reading flag: %s", err)
@@ -119,7 +123,7 @@ func staticFromFlags(cmd *cobra.Command, kernel string, initrds []string, extraC
 		spec.Initrd = append(spec.Initrd, pixiecore.ID(initrd))
 	}
 
-	booter, err := pixiecore.StaticBooter(spec)
+	booter, err := pixiecore.StaticBooterByArch(spec, archKernels)
 	if err != nil {
 		fatalf("Couldn't make static booter: %s", err)
 	}

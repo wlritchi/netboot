@@ -34,8 +34,20 @@ import (
 //
 // IDs in spec should be either local file paths, or HTTP/HTTPS URLs.
 func StaticBooter(spec *Spec) (Booter, error) {
+	return StaticBooterByArch(spec, nil)
+}
+
+// StaticBooterByArch is like StaticBooter, but machines whose
+// architecture is a key in kernels boot that kernel instead of
+// spec.Kernel.
+//
+// Pixiecore's iPXE reports ArchX64 only on x86_64 UEFI. Legacy BIOS
+// and 32-bit UEFI both report ArchIA32.
+func StaticBooterByArch(spec *Spec, kernels map[Architecture]ID) (Booter, error) {
 	ret := &staticBooter{
-		kernel: string(spec.Kernel),
+		kernel:      string(spec.Kernel),
+		archKernels: map[Architecture]string{},
+		archSpecs:   map[Architecture]*Spec{},
 		spec: &Spec{
 			Kernel:  "kernel",
 			Message: spec.Message,
@@ -56,18 +68,30 @@ func StaticBooter(spec *Spec) (Booter, error) {
 	}
 	ret.spec.Cmdline = cmdline
 
+	for arch, kernel := range kernels {
+		ret.archKernels[arch] = string(kernel)
+		archSpec := *ret.spec
+		archSpec.Kernel = ID(fmt.Sprintf("kernel-%d", arch))
+		ret.archSpecs[arch] = &archSpec
+	}
+
 	return ret, nil
 }
 
 type staticBooter struct {
-	kernel   string
-	initrd   []string
-	otherIDs []string
+	kernel      string
+	archKernels map[Architecture]string
+	initrd      []string
+	otherIDs    []string
 
-	spec *Spec
+	spec      *Spec
+	archSpecs map[Architecture]*Spec
 }
 
 func (s *staticBooter) BootSpec(m Machine) (*Spec, error) {
+	if spec, ok := s.archSpecs[m.Arch]; ok {
+		return spec, nil
+	}
 	return s.spec, nil
 }
 
@@ -101,6 +125,14 @@ func (s *staticBooter) ReadBootFile(id ID) (io.ReadCloser, int64, error) {
 	case path == "kernel":
 		return s.serveFile(s.kernel)
 
+	case strings.HasPrefix(path, "kernel-"):
+		i, err := strconv.Atoi(path[7:])
+		kernel, ok := s.archKernels[Architecture(i)]
+		if err != nil || !ok {
+			return nil, -1, fmt.Errorf("no file with ID %q", id)
+		}
+		return s.serveFile(kernel)
+
 	case strings.HasPrefix(path, "initrd-"):
 		i, err := strconv.Atoi(path[7:])
 		if err != nil || i < 0 || i >= len(s.initrd) {
@@ -125,16 +157,36 @@ func (s *staticBooter) WriteBootFile(ID, io.Reader) error {
 
 // APIBooter gets a BootSpec from a remote server over HTTP.
 //
-// The API is described in README.api.md
-func APIBooter(url string, timeout time.Duration) (Booter, error) {
+// The API is described in README.api.md.
+//
+// key signs the file URLs that Pixiecore gives to booting
+// machines. If key is nil, APIBooter generates a random key, and
+// those URLs become invalid when the process stops.
+func APIBooter(url string, timeout time.Duration, key *[32]byte) (Booter, error) {
+	return APIBooterWithClient(url, &http.Client{Timeout: timeout}, key)
+}
+
+// APIBooterWithClient is like APIBooter, but sends its requests with
+// client. Use NewAPIClient to make a client that identifies Pixiecore
+// to the API server.
+//
+// The Timeout of client applies to API requests. Boot files are
+// fetched with the Transport of client and no timeout, because they
+// can be large.
+func APIBooterWithClient(url string, client *http.Client, key *[32]byte) (Booter, error) {
 	if !strings.HasSuffix(url, "/") {
 		url += "/"
 	}
+	fileClient := *client
+	fileClient.Timeout = 0
 	ret := &apibooter{
-		client:    &http.Client{Timeout: timeout},
-		urlPrefix: url + "v1",
+		client:     client,
+		fileClient: &fileClient,
+		urlPrefix:  url + "v1",
 	}
-	if _, err := io.ReadFull(rand.Reader, ret.key[:]); err != nil {
+	if key != nil {
+		ret.key = *key
+	} else if _, err := io.ReadFull(rand.Reader, ret.key[:]); err != nil {
 		return nil, fmt.Errorf("failed to get randomness for signing key: %s", err)
 	}
 
@@ -142,9 +194,10 @@ func APIBooter(url string, timeout time.Duration) (Booter, error) {
 }
 
 type apibooter struct {
-	client    *http.Client
-	urlPrefix string
-	key       [32]byte
+	client     *http.Client
+	fileClient *http.Client
+	urlPrefix  string
+	key        [32]byte
 }
 
 func (b *apibooter) getAPIResponse(hw net.HardwareAddr) (io.ReadCloser, error) {
@@ -272,14 +325,15 @@ func (b *apibooter) ReadBootFile(id ID) (io.ReadCloser, int64, error) {
 		}
 		ret, sz = f, fi.Size()
 	} else {
-		// urlStr will get reparsed by http.Get, which is mildly
+		// urlStr will get reparsed by Get, which is mildly
 		// wasteful, but the code looks nicer than constructing a
 		// Request.
-		resp, err := http.Get(urlStr)
+		resp, err := b.fileClient.Get(urlStr)
 		if err != nil {
 			return nil, -1, err
 		}
 		if resp.StatusCode != 200 {
+			resp.Body.Close()
 			return nil, -1, fmt.Errorf("GET %q failed: %s", urlStr, resp.Status)
 		}
 
@@ -297,14 +351,14 @@ func (b *apibooter) WriteBootFile(id ID, body io.Reader) error {
 		return err
 	}
 
-	resp, err := http.Post(u, "application/octet-stream", body)
+	resp, err := b.fileClient.Post(u, "application/octet-stream", body)
 	if err != nil {
 		return err
 	}
+	defer resp.Body.Close()
 	if resp.StatusCode != 200 {
 		return fmt.Errorf("POST %q failed: %s", u, resp.Status)
 	}
-	defer resp.Body.Close()
 	return nil
 }
 

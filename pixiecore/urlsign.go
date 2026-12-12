@@ -20,9 +20,26 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strings"
 
 	"golang.org/x/crypto/nacl/secretbox"
 )
+
+// ParseSigningKey decodes a base64-encoded URL signing key, as made
+// by `head -c 32 /dev/urandom | base64`. Leading and trailing
+// whitespace is ignored. The decoded key must be exactly 32 bytes.
+func ParseSigningKey(s string) (*[32]byte, error) {
+	bs, err := base64.StdEncoding.DecodeString(strings.TrimSpace(s))
+	if err != nil {
+		return nil, fmt.Errorf("signing key is not valid base64: %s", err)
+	}
+	var key [32]byte
+	if len(bs) != len(key) {
+		return nil, fmt.Errorf("signing key is %d bytes, must be exactly %d bytes", len(bs), len(key))
+	}
+	copy(key[:], bs)
+	return &key, nil
+}
 
 // signURL constructs an ID from u, signed with key.
 func signURL(u string, key *[32]byte) (ID, error) {

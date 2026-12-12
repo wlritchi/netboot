@@ -1,4 +1,4 @@
-# Toolchain for the reproducible iPXE and Raspberry Pi 4 UEFI builds.
+# Toolchain for the reproducible binary builds.
 #
 # The base image is pinned by digest. The extra packages come from the
 # Debian snapshot that the base image was made from (see the comments in

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/wlritchi/netboot/dhcp6"
+	"github.com/wlritchi/netboot/version"
 )
 
 // ServerV6 boots machines using a Booter.
@@ -36,6 +37,7 @@ func NewServerV6() *ServerV6 {
 // Serve listens for machines attempting to boot, and responds to
 // their DHCPv6 requests.
 func (s *ServerV6) Serve() error {
+	s.log("Init", "Starting Pixiecore %s", version.String())
 	s.log("dhcp", "starting...")
 
 	dhcp, err := dhcp6.NewConn(s.Address, s.Port)

@@ -16,6 +16,7 @@ package cli
 
 import (
 	"fmt"
+	"os"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -42,7 +43,16 @@ the Pixiecore boot API. The specification can be found at <TODO>.`,
 			fatalf("Error reading flag: %s", err)
 		}
 
-		booter, err := pixiecore.APIBooter(server, timeout)
+		key, err := signingKeyFromFlags(cmd)
+		if err != nil {
+			fatalf("Error reading signing key: %s", err)
+		}
+
+		client, err := apiClientFromFlags(cmd, server, timeout)
+		if err != nil {
+			fatalf("Failed to create API client: %s", err)
+		}
+		booter, err := pixiecore.APIBooterWithClient(server, client, key)
 		if err != nil {
 			fatalf("Failed to create API booter: %s", err)
 		}
@@ -56,5 +66,34 @@ func init() {
 	rootCmd.AddCommand(apiCmd)
 	serverConfigFlags(apiCmd)
 	apiCmd.Flags().Duration("api-request-timeout", 5*time.Second, "Timeout for request to the API server")
+	apiClientFlags(apiCmd)
+	apiCmd.Flags().String("signing-key", "", "Base64-encoded 32-byte key to sign file URLs (default: a random key at each start). The process list shows it; prefer --signing-key-file")
+	apiCmd.Flags().String("signing-key-file", "", "File that contains a base64-encoded 32-byte key to sign file URLs")
+	apiCmd.MarkFlagsMutuallyExclusive("signing-key", "signing-key-file")
 	// TODO: SSL cert flags for both client and server auth.
+}
+
+// signingKeyFromFlags returns the URL signing key from the
+// --signing-key or --signing-key-file flag, or nil if neither is
+// set.
+func signingKeyFromFlags(cmd *cobra.Command) (*[32]byte, error) {
+	key, err := cmd.Flags().GetString("signing-key")
+	if err != nil {
+		return nil, err
+	}
+	path, err := cmd.Flags().GetString("signing-key-file")
+	if err != nil {
+		return nil, err
+	}
+	if path != "" {
+		bs, err := os.ReadFile(path)
+		if err != nil {
+			return nil, err
+		}
+		key = string(bs)
+	}
+	if key == "" {
+		return nil, nil
+	}
+	return pixiecore.ParseSigningKey(key)
 }

@@ -74,7 +74,7 @@ func v1compatCLI() bool {
 		}
 
 		log.Printf("Starting Pixiecore in API mode, with server %s", *apiServer)
-		booter, err := pixiecore.APIBooter(*apiServer, *apiTimeout)
+		booter, err := pixiecore.APIBooter(*apiServer, *apiTimeout, nil)
 		if err != nil {
 			fatalf("Failed to create API booter: %s", err)
 		}

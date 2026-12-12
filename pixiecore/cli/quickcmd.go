@@ -19,6 +19,7 @@ import (
 	"strings"
 
 	"github.com/spf13/cobra"
+	"github.com/wlritchi/netboot/pixiecore"
 )
 
 var quickCmd = &cobra.Command{
@@ -302,8 +303,14 @@ func netbootRecipe(parent *cobra.Command) {
 		Long: `https://network.xyz allows to boot multiple operating
 	systems and useful system utilities.`,
 		Run: func(cmd *cobra.Command, args []string) {
+			// netboot.xyz.lkrn is for legacy BIOS. 32-bit UEFI
+			// reports the same architecture as BIOS, so it also gets
+			// the .lkrn and cannot boot.
 			kernel := "https://boot.netboot.xyz/ipxe/netboot.xyz.lkrn"
-			fmt.Println(staticFromFlags(cmd, kernel, []string{}, "").Serve())
+			archKernels := map[pixiecore.Architecture]pixiecore.ID{
+				pixiecore.ArchX64: "https://boot.netboot.xyz/ipxe/netboot.xyz.efi",
+			}
+			fmt.Println(staticByArchFromFlags(cmd, kernel, archKernels, []string{}, "").Serve())
 		},
 	}
 	serverConfigFlags(netbootCmd)

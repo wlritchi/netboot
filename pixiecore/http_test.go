@@ -16,6 +16,7 @@ package pixiecore
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -23,6 +24,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+
+	"github.com/wlritchi/netboot/version"
 )
 
 type booterFunc func(Machine) (*Spec, error)
@@ -196,5 +199,51 @@ func TestFile(t *testing.T) {
 	expected = "quux stuff"
 	if rr.Body.String() != expected {
 		t.Fatalf("Wrong file contents, want %q, got %q", expected, rr.Body.Bytes())
+	}
+}
+
+func TestFileMissingName(t *testing.T) {
+	log := func(subsystem, msg string) { t.Logf("[%s] %s", subsystem, msg) }
+	s := &Server{
+		Booter: readBootFile("stuff"),
+		Log:    log,
+		Debug:  log,
+	}
+	rr := httptest.NewRecorder()
+	s.handleFile(rr, httptest.NewRequest("GET", "/_/file", nil))
+
+	if rr.Code != http.StatusBadRequest {
+		t.Fatalf("Got HTTP %d from request, expected %d", rr.Code, http.StatusBadRequest)
+	}
+	if expected := "missing filename\n"; rr.Body.String() != expected {
+		t.Fatalf("Wrong response body, want %q, got %q", expected, rr.Body.String())
+	}
+}
+
+func TestVersion(t *testing.T) {
+	s := &Server{}
+	mux := http.NewServeMux()
+	s.serveHTTP(mux)
+
+	rr := httptest.NewRecorder()
+	mux.ServeHTTP(rr, httptest.NewRequest("GET", "/version", nil))
+	if rr.Code != http.StatusOK {
+		t.Fatalf("GET /version: status %d", rr.Code)
+	}
+	if ct := rr.Header().Get("Content-Type"); ct != "application/json" {
+		t.Errorf("GET /version: Content-Type %q", ct)
+	}
+	var got map[string]string
+	if err := json.Unmarshal(rr.Body.Bytes(), &got); err != nil {
+		t.Fatalf("GET /version: invalid JSON %q: %s", rr.Body, err)
+	}
+	if want := version.String(); got["version"] != want || len(got) != 1 {
+		t.Errorf("GET /version = %v, want {version: %q}", got, want)
+	}
+
+	rr = httptest.NewRecorder()
+	mux.ServeHTTP(rr, httptest.NewRequest("POST", "/version", nil))
+	if rr.Code != http.StatusMethodNotAllowed {
+		t.Errorf("POST /version: status %d, want %d", rr.Code, http.StatusMethodNotAllowed)
 	}
 }

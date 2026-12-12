@@ -16,6 +16,7 @@ package pixiecore
 
 import (
 	"crypto/rand"
+	"encoding/base64"
 	"io"
 	"testing"
 )
@@ -47,5 +48,32 @@ func TestSignURL(t *testing.T) {
 	_, err = getURL(id, &k)
 	if err == nil {
 		t.Fatalf("Corrupted id %q decoded correctly", id)
+	}
+}
+
+func TestParseSigningKey(t *testing.T) {
+	var want [32]byte
+	for i := range want {
+		want[i] = byte(i)
+	}
+	enc := base64.StdEncoding.EncodeToString(want[:])
+
+	key, err := ParseSigningKey(" " + enc + "\n")
+	if err != nil {
+		t.Fatalf("ParseSigningKey(%q): %s", enc, err)
+	}
+	if *key != want {
+		t.Fatalf("ParseSigningKey(%q) = %x, want %x", enc, *key, want)
+	}
+
+	for _, bad := range []string{
+		"",
+		"not base64!",
+		base64.StdEncoding.EncodeToString(want[:31]),
+		base64.StdEncoding.EncodeToString(append(want[:], 0)),
+	} {
+		if _, err := ParseSigningKey(bad); err == nil {
+			t.Errorf("ParseSigningKey(%q) succeeded, want error", bad)
+		}
 	}
 }

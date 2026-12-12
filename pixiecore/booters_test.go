@@ -132,6 +132,100 @@ func TestStaticBooter(t *testing.T) {
 	}
 }
 
+func TestStaticBooterByArch(t *testing.T) {
+	dir, err := ioutil.TempDir("", "pixiecore-static-booter-test")
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer os.RemoveAll(dir)
+	mustWrite(dir, "bios", "bios file")
+	mustWrite(dir, "efi", "efi file")
+
+	s := &Spec{
+		Kernel:  ID(filepath.Join(dir, "bios")),
+		Message: "Hello from testing world!",
+	}
+	kernels := map[Architecture]ID{
+		ArchX64: ID(filepath.Join(dir, "efi")),
+	}
+
+	b, err := StaticBooterByArch(s, kernels)
+	if err != nil {
+		t.Fatalf("Constructing StaticBooterByArch: %s", err)
+	}
+
+	tests := []struct {
+		arch     Architecture
+		kernel   ID
+		contents string
+	}{
+		{ArchIA32, "kernel", "bios file"},
+		{ArchX64, "kernel-1", "efi file"},
+	}
+	for _, test := range tests {
+		m := Machine{
+			MAC:  mustMAC("01:02:03:04:05:06"),
+			Arch: test.arch,
+		}
+		spec, err := b.BootSpec(m)
+		if err != nil {
+			t.Fatalf("Getting bootspec for %s: %s", test.arch, err)
+		}
+		expected := &Spec{
+			Kernel:  test.kernel,
+			Message: "Hello from testing world!",
+		}
+		if !reflect.DeepEqual(spec, expected) {
+			t.Fatalf("Expected equal specs for %s, but they differed:\nwant: %#v\ngot:  %#v", test.arch, expected, spec)
+		}
+		v := mustRead(b.ReadBootFile(spec.Kernel))
+		if v != test.contents {
+			t.Fatalf("Wrong kernel contents for %s: wanted %q, got %q", test.arch, test.contents, v)
+		}
+	}
+
+	for _, id := range []ID{"kernel-0", "kernel-x"} {
+		if _, _, err := b.ReadBootFile(id); err == nil {
+			t.Fatalf("ReadBootFile(%q) succeeded, wanted an error", id)
+		}
+	}
+}
+
+func TestAPIBooterFixedKey(t *testing.T) {
+	var key [32]byte
+	key[0] = 1
+
+	// Two booters with the same key must accept each other's IDs,
+	// for example after a restart.
+	b1, err := APIBooter("http://127.0.0.1/", time.Second, &key)
+	if err != nil {
+		t.Fatalf("Constructing APIBooter: %s", err)
+	}
+	b2, err := APIBooter("http://127.0.0.1/", time.Second, &key)
+	if err != nil {
+		t.Fatalf("Constructing APIBooter: %s", err)
+	}
+	id, err := signURL("http://test.example/kernel", &b1.(*apibooter).key)
+	if err != nil {
+		t.Fatalf("signURL: %s", err)
+	}
+	u, err := getURL(id, &b2.(*apibooter).key)
+	if err != nil {
+		t.Fatalf("getURL with the same fixed key: %s", err)
+	}
+	if u != "http://test.example/kernel" {
+		t.Fatalf("getURL = %q, want %q", u, "http://test.example/kernel")
+	}
+
+	b3, err := APIBooter("http://127.0.0.1/", time.Second, nil)
+	if err != nil {
+		t.Fatalf("Constructing APIBooter: %s", err)
+	}
+	if _, err := getURL(id, &b3.(*apibooter).key); err == nil {
+		t.Fatalf("getURL with a random key accepted an ID signed with the fixed key")
+	}
+}
+
 func TestAPIBooter(t *testing.T) {
 	// Set up an HTTP server to act as a (terrible) API server
 	l, err := net.Listen("tcp", "127.0.0.1:0")
@@ -154,7 +248,7 @@ func TestAPIBooter(t *testing.T) {
 	go http.Serve(l, nil)
 
 	// Finally, build an APIBooter and test it.
-	b, err := APIBooter(fmt.Sprintf("http://%s/", l.Addr()), 100*time.Millisecond)
+	b, err := APIBooter(fmt.Sprintf("http://%s/", l.Addr()), 100*time.Millisecond, nil)
 	if err != nil {
 		t.Fatalf("Constructing APIBooter: %s", err)
 	}

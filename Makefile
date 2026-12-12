@@ -30,7 +30,6 @@ EDK2_SOURCE_DATE_EPOCH := $(shell \
 	if [ $(EDK2_NONOSI_TIMESTAMP) -gt $$max ]; then max=$(EDK2_NONOSI_TIMESTAMP); fi; \
 	echo $$max)
 
-# Allow overriding via command line or environment
 BUILD_TIMESTAMP ?= $(IPXE_BUILD_TIMESTAMP)
 SOURCE_DATE_EPOCH ?= $(EDK2_SOURCE_DATE_EPOCH)
 
@@ -48,7 +47,6 @@ endif
 all:
 	$(error Please request a specific thing, there is no default target)
 
-# Clean build artifacts
 .PHONY: clean
 clean:
 	@echo "Cleaning EDK2 BaseTools..."
@@ -210,8 +208,8 @@ docker-update-rpi4: docker-image
 	@echo "Using SOURCE_DATE_EPOCH=$(SOURCE_DATE_EPOCH)"
 	$(DOCKER_RUN) make clean-edk2 update-rpi4 SOURCE_DATE_EPOCH=$(SOURCE_DATE_EPOCH)
 
-# Builds all binaries in one container, so that no code from the
-# workspace runs on the host after the third-party build code has run.
+# Builds every binary in one container. CI uses this target, so that no
+# code from the workspace runs on the host after the build.
 .PHONY: docker-update-binaries
 docker-update-binaries: docker-image
 	@echo "Using BUILD_TIMESTAMP=$(BUILD_TIMESTAMP) SOURCE_DATE_EPOCH=$(SOURCE_DATE_EPOCH)"
