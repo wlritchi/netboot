@@ -1,0 +1,49 @@
+name: Boot test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  # A push with GITHUB_TOKEN starts no workflows, so the commit of new
+  # binaries by Build Binaries does not start this workflow by itself.
+  workflow_run:
+    workflows: [Build Binaries]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  boot:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+
+      - name: Install QEMU and dnsmasq
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            dnsmasq-base ipxe-qemu ovmf qemu-system-x86
+
+      - name: Give QEMU access to KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+            | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Build pixiecore
+        run: CGO_ENABLED=0 go build -o pixiecore ./cmd/pixiecore
+
+      - name: Boot QEMU guests from pixiecore
+        run: sudo unshare -n test/boot-test.sh ./pixiecore
