@@ -20,7 +20,6 @@ IPXE_BUILD_TIMESTAMP := $(shell \
 		echo $(BOOT_IPXE_TIMESTAMP); \
 	fi)
 
-# Allow overriding via command line or environment
 BUILD_TIMESTAMP ?= $(IPXE_BUILD_TIMESTAMP)
 
 # Print calculated timestamps (useful for CI to capture for commit messages)
@@ -36,7 +35,6 @@ endif
 all:
 	$(error Please request a specific thing, there is no default target)
 
-# Clean build artifacts
 .PHONY: clean
 clean: clean-ipxe
 
@@ -103,8 +101,8 @@ docker-update-ipxe: docker-image
 	@echo "Using BUILD_TIMESTAMP=$(BUILD_TIMESTAMP)"
 	$(DOCKER_RUN) make clean-ipxe update-ipxe BUILD_TIMESTAMP=$(BUILD_TIMESTAMP) IPXE_GITVERSION=$(IPXE_GITVERSION)
 
-# Builds all binaries in one container, so that no code from the
-# workspace runs on the host after the third-party build code has run.
+# Builds every binary in one container. CI uses this target, so that no
+# code from the workspace runs on the host after the build.
 .PHONY: docker-update-binaries
 docker-update-binaries: docker-image
 	@echo "Using BUILD_TIMESTAMP=$(BUILD_TIMESTAMP)"

@@ -48,8 +48,9 @@ jobs:
       - name: Build iPXE binaries
         run: make -C "$RUNNER_TEMP/build" docker-update-binaries
 
-      # Copies only regular files, so that the upload cannot follow a
-      # symlink to a file on the host.
+      # Fails if the build output has a symlink or another file that is not
+      # a regular file, so that the upload cannot follow a symlink to a file
+      # on the host.
       - name: Collect binaries
         run: |
           src="$RUNNER_TEMP/build"
