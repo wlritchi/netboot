@@ -45,8 +45,12 @@ go install github.com/wlritchi/netboot/cmd/pixiecore@latest
 To build a Docker image, run this from the root of the repository:
 
 ```shell
-docker build -f dockerfiles/pixiecore/Dockerfile -t pixiecore .
+docker build -f dockerfiles/pixiecore/Dockerfile -t pixiecore \
+  --build-arg VERSION="$(git describe --tags --always --dirty)" .
 ```
+
+The build context excludes `.git`, so `VERSION` sets the version that
+the image reports. Without it, the image reports `(devel)`.
 
 ## Using Pixiecore in static mode ("I just want to boot a machine")
 
@@ -140,6 +144,12 @@ You can find a sample API server implementation in the `api-example`
 subdirectory. The code is not production-grade, but gives a short
 illustration of how the protocol works by reimplementing a subset of
 Pixiecore's static mode as an API server.
+
+## Version
+
+Pixiecore logs its version when it starts. Its HTTP server (the
+`--port` flag) also gives the version at `/version`, for example
+`{"version":"v0.0.0-20261211230656-7c432d97b997"}`.
 
 ## Running in containers
 
