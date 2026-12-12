@@ -16,7 +16,9 @@ permissions:
 
 jobs:
   boot:
-    runs-on: ubuntu-latest
+    # The OVMF of later Ubuntu releases, and of Debian 13, does not PXE
+    # boot from the virtio NIC.
+    runs-on: ubuntu-24.04
 
     steps:
       - name: Checkout code
