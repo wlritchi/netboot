@@ -20,6 +20,26 @@ The API consists of a single endpoint:
 `<apiserver-prefix>/v1/boot/<mac-addr>`. Pixiecore calls this endpoint
 to learn whether/how to boot a machine with a given MAC address.
 
+Each request that Pixiecore sends to the API server has headers that
+identify the Pixiecore instance, so that one API server can serve
+more than one Pixiecore:
+
+- `X-Pixiecore-IP`: the IP address of Pixiecore. By default, this is
+  `--listen-addr` if it is a specific address, else the local address
+  that Pixiecore uses to reach the API server. Set it with
+  `--api-pixiecore-ip`.
+- `X-Pixiecore-Hostname`: the host name of Pixiecore. By default,
+  this is the system host name. Set it with `--api-pixiecore-hostname`.
+
+To send more headers, such as a bearer token, use
+`--api-header "Name: value"`. You can repeat this flag.
+
+These headers also go with requests for kernels and initrds that the
+API server hosts. They do not go to other servers, such as a server
+that the API response points to for a kernel. Pixiecore sets them
+itself, so do not use `X-Pixiecore-IP` or `X-Pixiecore-Hostname` for
+authentication.
+
 Any non-200 response from the server will cause Pixieboot to ignore
 the requesting machine.
 

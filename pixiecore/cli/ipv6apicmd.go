@@ -62,8 +62,12 @@ var ipv6ApiCmd = &cobra.Command{
 				dnsServerAddresses = append(dnsServerAddresses, net.ParseIP(dnsServerAddress))
 			}
 		}
-		s.BootConfig = pixiecore.MakeAPIBootConfiguration(apiURL, apiTimeout, preference,
+		bootConfig := pixiecore.MakeAPIBootConfiguration(apiURL, apiTimeout, preference,
 			cmd.Flags().Changed("preference"), dnsServerAddresses)
+		if bootConfig.Client, err = apiClientFromFlags(cmd, apiURL, apiTimeout); err != nil {
+			fatalf("Failed to create API client: %s", err)
+		}
+		s.BootConfig = bootConfig
 
 		addressPoolStart, err := cmd.Flags().GetString("address-pool-start")
 		if err != nil {
@@ -99,4 +103,5 @@ func serverv6APIConfigFlags(cmd *cobra.Command) {
 func init() {
 	rootCmd.AddCommand(ipv6ApiCmd)
 	serverv6APIConfigFlags(ipv6ApiCmd)
+	apiClientFlags(ipv6ApiCmd)
 }

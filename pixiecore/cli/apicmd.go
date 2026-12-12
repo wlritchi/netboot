@@ -48,7 +48,11 @@ the Pixiecore boot API. The specification can be found at <TODO>.`,
 			fatalf("Error reading signing key: %s", err)
 		}
 
-		booter, err := pixiecore.APIBooter(server, timeout, key)
+		client, err := apiClientFromFlags(cmd, server, timeout)
+		if err != nil {
+			fatalf("Failed to create API client: %s", err)
+		}
+		booter, err := pixiecore.APIBooterWithClient(server, client, key)
 		if err != nil {
 			fatalf("Failed to create API booter: %s", err)
 		}
@@ -62,6 +66,7 @@ func init() {
 	rootCmd.AddCommand(apiCmd)
 	serverConfigFlags(apiCmd)
 	apiCmd.Flags().Duration("api-request-timeout", 5*time.Second, "Timeout for request to the API server")
+	apiClientFlags(apiCmd)
 	apiCmd.Flags().String("signing-key", "", "Base64-encoded 32-byte key to sign file URLs (default: a random key at each start). The process list shows it; prefer --signing-key-file")
 	apiCmd.Flags().String("signing-key-file", "", "File that contains a base64-encoded 32-byte key to sign file URLs")
 	apiCmd.MarkFlagsMutuallyExclusive("signing-key", "signing-key-file")

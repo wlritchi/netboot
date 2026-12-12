@@ -163,12 +163,26 @@ func (s *staticBooter) WriteBootFile(ID, io.Reader) error {
 // machines. If key is nil, APIBooter generates a random key, and
 // those URLs become invalid when the process stops.
 func APIBooter(url string, timeout time.Duration, key *[32]byte) (Booter, error) {
+	return APIBooterWithClient(url, &http.Client{Timeout: timeout}, key)
+}
+
+// APIBooterWithClient is like APIBooter, but sends its requests with
+// client. Use NewAPIClient to make a client that identifies Pixiecore
+// to the API server.
+//
+// The Timeout of client applies to API requests. Boot files are
+// fetched with the Transport of client and no timeout, because they
+// can be large.
+func APIBooterWithClient(url string, client *http.Client, key *[32]byte) (Booter, error) {
 	if !strings.HasSuffix(url, "/") {
 		url += "/"
 	}
+	fileClient := *client
+	fileClient.Timeout = 0
 	ret := &apibooter{
-		client:    &http.Client{Timeout: timeout},
-		urlPrefix: url + "v1",
+		client:     client,
+		fileClient: &fileClient,
+		urlPrefix:  url + "v1",
 	}
 	if key != nil {
 		ret.key = *key
@@ -180,9 +194,10 @@ func APIBooter(url string, timeout time.Duration, key *[32]byte) (Booter, error)
 }
 
 type apibooter struct {
-	client    *http.Client
-	urlPrefix string
-	key       [32]byte
+	client     *http.Client
+	fileClient *http.Client
+	urlPrefix  string
+	key        [32]byte
 }
 
 func (b *apibooter) getAPIResponse(hw net.HardwareAddr) (io.ReadCloser, error) {
@@ -310,10 +325,10 @@ func (b *apibooter) ReadBootFile(id ID) (io.ReadCloser, int64, error) {
 		}
 		ret, sz = f, fi.Size()
 	} else {
-		// urlStr will get reparsed by http.Get, which is mildly
+		// urlStr will get reparsed by Get, which is mildly
 		// wasteful, but the code looks nicer than constructing a
 		// Request.
-		resp, err := http.Get(urlStr)
+		resp, err := b.fileClient.Get(urlStr)
 		if err != nil {
 			return nil, -1, err
 		}
@@ -336,7 +351,7 @@ func (b *apibooter) WriteBootFile(id ID, body io.Reader) error {
 		return err
 	}
 
-	resp, err := http.Post(u, "application/octet-stream", body)
+	resp, err := b.fileClient.Post(u, "application/octet-stream", body)
 	if err != nil {
 		return err
 	}
