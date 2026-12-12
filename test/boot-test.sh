@@ -90,7 +90,7 @@ touch "$work/pixiecore.log"
 pixiecore_pid=
 start_pixiecore() {
 	if [ -n "$pixiecore_pid" ]; then
-		kill "$pixiecore_pid"
+		kill "$pixiecore_pid" 2>/dev/null || true
 		wait "$pixiecore_pid" 2>/dev/null || true
 	fi
 	"$pixiecore" boot "$1" "$work/initrd" --dhcp-no-bind --debug \
@@ -134,6 +134,10 @@ start_guest() {
 expect_log() {
 	local deadline=$((SECONDS + timeout))
 	while ! tail -n "+$(($1 + 1))" "$work/pixiecore.log" | grep -Eq "$2"; do
+		if ! kill -0 "$pixiecore_pid" 2>/dev/null; then
+			echo "Pixiecore stopped while waiting for: $2"
+			return 1
+		fi
 		if [ $SECONDS -ge $deadline ]; then
 			echo "Timed out waiting for: $2"
 			return 1
