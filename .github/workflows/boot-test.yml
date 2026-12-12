@@ -43,7 +43,7 @@ jobs:
           sudo udevadm trigger --name-match=kvm
 
       - name: Build pixiecore
-        run: CGO_ENABLED=0 go build -o pixiecore ./cmd/pixiecore
+        run: CGO_ENABLED=0 go build -o "$RUNNER_TEMP/pixiecore" ./cmd/pixiecore
 
       - name: Boot QEMU guests from pixiecore
-        run: sudo unshare -n test/boot-test.sh ./pixiecore
+        run: sudo unshare -n test/boot-test.sh "$RUNNER_TEMP/pixiecore"
