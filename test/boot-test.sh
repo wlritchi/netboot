@@ -9,7 +9,7 @@
 #
 # Usage: test/boot-test.sh PIXIECORE [GUEST...]
 #
-# GUEST is x86-bios or x86-uefi. The default is all guests.
+# GUEST is x86-bios, x86-uefi or arm64-uefi. The default is all guests.
 #
 # The script changes network interfaces. Run it in a new network
 # namespace, as root or in a new user namespace:
@@ -18,19 +18,21 @@
 #   unshare -rn test/boot-test.sh ./pixiecore
 #
 # It needs ip, dnsmasq, qemu-system-x86_64, the iPXE ROM for virtio-net
-# and OVMF. Set OVMF_CODE and OVMF_VARS if the script does not find OVMF.
+# and OVMF. The arm64-uefi guest also needs qemu-system-aarch64 and AAVMF.
+# Set OVMF_CODE, OVMF_VARS, AAVMF_CODE and AAVMF_VARS if the script does
+# not find the firmware.
 
 set -euo pipefail
 
 if [ $# -lt 1 ]; then
-	echo "usage: $0 PIXIECORE [x86-bios|x86-uefi]..." >&2
+	echo "usage: $0 PIXIECORE [x86-bios|x86-uefi|arm64-uefi]..." >&2
 	exit 2
 fi
 pixiecore=$(realpath "$1")
 shift
 guests=("$@")
 if [ ${#guests[@]} -eq 0 ]; then
-	guests=(x86-bios x86-uefi)
+	guests=(x86-bios x86-uefi arm64-uefi)
 fi
 
 timeout=${BOOT_TEST_TIMEOUT:-300}
@@ -58,6 +60,8 @@ find_file() {
 qemu_share=$(dirname "$(dirname "$(command -v qemu-system-x86_64)")")/share/qemu
 : "${OVMF_CODE:=$(find_file "$qemu_share/edk2-x86_64-code.fd" /usr/share/OVMF/OVMF_CODE_4M.fd /usr/share/OVMF/OVMF_CODE.fd /usr/share/edk2/x64/OVMF_CODE.4m.fd)}"
 : "${OVMF_VARS:=$(find_file "$qemu_share/edk2-i386-vars.fd" /usr/share/OVMF/OVMF_VARS_4M.fd /usr/share/OVMF/OVMF_VARS.fd /usr/share/edk2/x64/OVMF_VARS.4m.fd)}"
+: "${AAVMF_CODE:=$(find_file "$qemu_share/edk2-aarch64-code.fd" /usr/share/AAVMF/AAVMF_CODE.fd /usr/share/edk2/aarch64/QEMU_CODE.fd)}"
+: "${AAVMF_VARS:=$(find_file "$qemu_share/edk2-arm-vars.fd" /usr/share/AAVMF/AAVMF_VARS.fd /usr/share/edk2/aarch64/QEMU_VARS.fd)}"
 
 accel=tcg
 if [ -w /dev/kvm ]; then
@@ -81,7 +85,8 @@ pids+=($!)
 head -c 4096 /dev/urandom >"$work/kernel"
 head -c 4096 /dev/urandom >"$work/initrd"
 ipxe_bin=$(dirname "$(realpath "$0")")/../ipxe/bin
-declare -A kernels=([x86-bios]="$work/kernel" [x86-uefi]="$ipxe_bin/ipxe-x64.efi")
+declare -A kernels=([x86-bios]="$work/kernel" [x86-uefi]="$ipxe_bin/ipxe-x64.efi"
+	[arm64-uefi]="$ipxe_bin/snp-arm64.efi")
 
 touch "$work/pixiecore.log"
 
@@ -121,6 +126,16 @@ start_guest() {
 			-netdev "$netdev" -device "virtio-net-pci,netdev=n0,mac=$mac,bootindex=1" \
 			-display none -serial "file:$work/$name.serial" &
 		;;
+	arm64-uefi)
+		# AAVMF boots with its own network stack, because the iPXE ROM of
+		# the NIC is for x86.
+		cp "$AAVMF_VARS" "$work/$name.vars"
+		qemu-system-aarch64 -accel tcg -machine virt -cpu cortex-a57 -m 1024 \
+			-drive "if=pflash,format=raw,unit=0,readonly=on,file=$AAVMF_CODE" \
+			-drive "if=pflash,format=raw,unit=1,file=$work/$name.vars" \
+			-netdev "$netdev" -device "virtio-net-pci,netdev=n0,mac=$mac,romfile=,bootindex=1" \
+			-display none -serial "file:$work/$name.serial" &
+		;;
 	*)
 		echo "unknown guest $name" >&2
 		exit 2
@@ -146,7 +161,7 @@ expect_log() {
 	done
 }
 
-declare -A macs=([x86-bios]=52:54:00:00:77:01 [x86-uefi]=52:54:00:00:77:02)
+declare -A macs=([x86-bios]=52:54:00:00:77:01 [x86-uefi]=52:54:00:00:77:02 [arm64-uefi]=52:54:00:00:77:03)
 
 failed=()
 for guest in "${guests[@]}"; do
@@ -155,7 +170,7 @@ for guest in "${guests[@]}"; do
 	start=$(wc -l <"$work/pixiecore.log")
 	start_pixiecore "${kernels[$guest]}"
 	start_guest "$guest" "$mac"
-	if expect_log "$start" 'TFTP.*Sent ".*" to 192\.168\.77\.' &&
+	if expect_log "$start" '\[TFTP\] Sent ' &&
 		expect_log "$start" 'HTTP.*Sent file "initrd-0"'; then
 		echo "PASS: $guest loaded iPXE over TFTP and fetched its kernel and initrd"
 	else

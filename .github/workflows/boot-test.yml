@@ -35,7 +35,8 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            dnsmasq-base ipxe-qemu ovmf qemu-system-x86
+            dnsmasq-base ipxe-qemu ovmf qemu-efi-aarch64 \
+            qemu-system-arm qemu-system-x86
 
       - name: Give QEMU access to KVM
         run: |
