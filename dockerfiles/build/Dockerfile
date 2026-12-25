@@ -5,7 +5,7 @@
 # /etc/apt/sources.list.d/debian.sources), so a rebuild of this image
 # installs the same package versions. When you change the digest, set
 # DEBIAN_SNAPSHOT to the snapshot of the new base image.
-FROM gcc:15@sha256:153dc8ba4da632a9f113a39462b37232aeae478ec5d47e0b6d909bece4a65511
+FROM gcc:15@sha256:3a120d6c620cdd4d7d7a1e431383f78b33ceba3750b181343309219504f12bab
 
 ARG DEBIAN_SNAPSHOT=20261123T000000Z
 
